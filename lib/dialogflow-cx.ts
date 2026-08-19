@@ -3,21 +3,23 @@ import { GoogleAuth } from "google-auth-library"
 export type CxConfig = {
   projectId: string
   location: string
-  agentId: string
-  languageCode: string
+  /** The "app" ID for the agent, as created in CX Agent Studio (Conversational Agents). */
+  appId: string
+  /** Optional specific deployment to target; if omitted, the app's default runtime is used. */
+  deploymentId?: string
 }
 
 export function getCxConfig(): CxConfig | null {
   const projectId = process.env.DIALOGFLOW_PROJECT_ID
-  const location = process.env.DIALOGFLOW_LOCATION || "global"
-  const agentId = process.env.DIALOGFLOW_AGENT_ID
-  const languageCode = process.env.DIALOGFLOW_LANGUAGE_CODE || "en"
+  const location = process.env.DIALOGFLOW_LOCATION
+  const appId = process.env.DIALOGFLOW_AGENT_ID
+  const deploymentId = process.env.DIALOGFLOW_DEPLOYMENT_ID || undefined
 
-  if (!projectId || !agentId || !process.env.GOOGLE_SERVICE_ACCOUNT_KEY) {
+  if (!projectId || !location || !appId || !process.env.GOOGLE_SERVICE_ACCOUNT_KEY) {
     return null
   }
 
-  return { projectId, location, agentId, languageCode }
+  return { projectId, location, appId, deploymentId }
 }
 
 export function isCxConfigured(): boolean {
@@ -43,7 +45,7 @@ function getAuthClient(): GoogleAuth {
 
   cachedAuth = new GoogleAuth({
     credentials,
-    scopes: ["https://www.googleapis.com/auth/dialogflow"],
+    scopes: ["https://www.googleapis.com/auth/cloud-platform"],
   })
 
   return cachedAuth
@@ -59,10 +61,11 @@ async function getAccessToken(): Promise<string> {
   return tokenResponse.token
 }
 
-function buildDetectIntentUrl(config: CxConfig, sessionId: string): string {
-  const host = config.location === "global" ? "dialogflow.googleapis.com" : `${config.location}-dialogflow.googleapis.com`
+const CES_HOST = "ces.googleapis.com"
 
-  return `https://${host}/v3/projects/${config.projectId}/locations/${config.location}/agents/${config.agentId}/sessions/${sessionId}:detectIntent`
+function buildRunSessionUrl(config: CxConfig, sessionId: string): string {
+  const sessionPath = `projects/${config.projectId}/locations/${config.location}/apps/${config.appId}/sessions/${sessionId}`
+  return `https://${CES_HOST}/v1/${sessionPath}:runSession`
 }
 
 export type DetectIntentResult = {
@@ -70,14 +73,25 @@ export type DetectIntentResult = {
   raw: unknown
 }
 
+/**
+ * Sends a user message to a Gemini agent built in CX Agent Studio
+ * (Conversational Agents "apps"), via the runSession API, and returns
+ * the agent's text reply.
+ */
 export async function detectIntentText(sessionId: string, text: string): Promise<DetectIntentResult> {
   const config = getCxConfig()
   if (!config) {
-    throw new Error("Dialogflow CX is not configured")
+    throw new Error("The CX Agent Studio connection is not configured")
   }
 
   const token = await getAccessToken()
-  const url = buildDetectIntentUrl(config, sessionId)
+  const url = buildRunSessionUrl(config, sessionId)
+
+  const sessionPath = `projects/${config.projectId}/locations/${config.location}/apps/${config.appId}/sessions/${sessionId}`
+  const runConfig: Record<string, unknown> = { session: sessionPath }
+  if (config.deploymentId) {
+    runConfig.deployment = `projects/${config.projectId}/locations/${config.location}/apps/${config.appId}/deployments/${config.deploymentId}`
+  }
 
   const res = await fetch(url, {
     method: "POST",
@@ -86,22 +100,21 @@ export async function detectIntentText(sessionId: string, text: string): Promise
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      queryInput: {
-        text: { text },
-        languageCode: config.languageCode,
-      },
+      config: runConfig,
+      inputs: [{ text }],
     }),
   })
 
   if (!res.ok) {
     const errBody = await res.text()
-    throw new Error(`Dialogflow CX request failed (${res.status}): ${errBody}`)
+    throw new Error(`CX Agent Studio request failed (${res.status}): ${errBody}`)
   }
 
   const data = await res.json()
 
-  const replyText = (data?.queryResult?.responseMessages ?? [])
-    .map((m: { text?: { text?: string[] } }) => m?.text?.text?.join(" ") ?? "")
+  const outputs: Array<{ text?: string }> = data?.outputs ?? []
+  const replyText = outputs
+    .map((output) => output?.text ?? "")
     .filter(Boolean)
     .join("\n\n")
 

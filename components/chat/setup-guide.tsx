@@ -7,15 +7,20 @@ const ENV_VARS = [
   },
   {
     name: "DIALOGFLOW_LOCATION",
-    description: 'The agent region, e.g. "global", "us-central1", or "us-east1".',
+    description: 'The app region, e.g. "us" or "global", from your app\'s resource path.',
   },
   {
     name: "DIALOGFLOW_AGENT_ID",
-    description: "The Agent ID shown on your agent's page in Agent Studio / Conversational Agents.",
+    description: 'The App ID from CX Agent Studio (the "apps/{id}" segment of your app\'s resource path).',
+  },
+  {
+    name: "DIALOGFLOW_DEPLOYMENT_ID",
+    description:
+      'Optional. The "deployments/{id}" segment if you want to target a specific published deployment instead of the default runtime.',
   },
   {
     name: "GOOGLE_SERVICE_ACCOUNT_KEY",
-    description: 'The full JSON key for a service account with the "Dialogflow API Client" role, pasted as one line.',
+    description: 'The full JSON key for a service account with access to the CES API, pasted as one line.',
   },
 ]
 
@@ -32,19 +37,20 @@ export function SetupGuide() {
           <li className="flex gap-3">
             <span className="font-mono text-xs text-muted-foreground/70">01</span>
             <span>
-              Open your agent in{" "}
-              <span className="font-medium text-foreground">Conversational Agents (Agent Studio)</span> and copy its{" "}
-              <span className="font-mono text-foreground">Project ID</span>,{" "}
-              <span className="font-mono text-foreground">Location</span>, and{" "}
-              <span className="font-mono text-foreground">Agent ID</span> from the agent settings page.
+              Open your agent&apos;s deployment in <span className="font-medium text-foreground">CX Agent Studio</span>{" "}
+              and copy the IDs from its resource path{" "}
+              <code className="font-mono text-xs text-foreground">
+                projects/{"{"}project{"}"}/locations/{"{"}location{"}"}/apps/{"{"}app{"}"}/deployments/{"{"}deployment{"}"}
+              </code>
+              .
             </span>
           </li>
           <li className="flex gap-3">
             <span className="font-mono text-xs text-muted-foreground/70">02</span>
             <span>
-              In Google Cloud Console, create a service account with the{" "}
-              <span className="font-medium text-foreground">Dialogflow API Client</span> role and download a JSON
-              key.
+              In Google Cloud Console, create a service account with access to the{" "}
+              <span className="font-medium text-foreground">Conversational Agents / CES API</span> (Cloud Platform
+              scope) and download a JSON key.
             </span>
           </li>
           <li className="flex gap-3">
